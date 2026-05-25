@@ -1,0 +1,81 @@
+# Тренер — telegram-bridge-trainer (адаптер)
+name: telegram-bridge-trainer
+display_name: "Telegram Bridge — Тренер"
+version: "0.1.0"
+author: "Денис Волосов"
+updated: "2026-05-25"
+tagline: "Long-polling Telegram адаптер для agent-trainer"
+
+description: |
+  Тонкий адаптер між Telegram і Trinity. Long-polling через Bot API,
+  multimodal preprocessing (voice/photo/video — Денис може диктувати RPE
+  голосом), виклик agent-trainer через REST /api/agents/{name}/chat.
+  Без LLM-логіки.
+
+  DM-only — Тренер приватний для одного користувача (Денис).
+  Group/supergroup повідомлення тихо відкидаються, щоб тренувальні
+  та медичні дані не витекли іншим.
+
+resources:
+  cpu: "1"
+  memory: "1g"
+
+# entrypoint: python3 bot.py    # Trinity ІГНОРУЄ це поле — потрібен .trinity/setup.sh
+
+env:
+  TARGET_AGENT: agent-trainer
+  TRINITY_API_URL: "http://trinity-backend:8000"
+  CONTEXT_SIZE: "30"
+
+# Credentials які Trinity injectне через credentials/inject
+credentials:
+  required:
+    - name: TELEGRAM_BOT_TOKEN
+      description: "Telegram bot token (від @BotFather — окремий бот для Тренера)"
+      service: telegram
+    - name: ALLOWED_DM_USER_IDS
+      description: "CSV user_ids що мають право писати в DM (тільки Денис, 245649)"
+      service: telegram
+    - name: ELEVENLABS_API_KEY
+      description: "ElevenLabs Scribe v2 — голосові відповіді Дениса → текст (українська)"
+      service: elevenlabs
+    - name: GEMINI_API_KEY
+      description: "Gemini 2.5 Flash — фото/відео → текстовий опис (на майбутнє)"
+      service: gemini
+  optional:
+    - name: TRINITY_PUBLIC_CHAT_TOKEN
+      description: "Public Chat token для /reset (DELETE /api/public/session)"
+      service: trinity
+
+capabilities:
+  - long_polling
+  - multimodal_preprocessing
+  - dm_only
+
+metrics:
+  - name: messages_received
+    type: counter
+    label: "Messages"
+    description: "Telegram updates received"
+    icon: "envelope"
+
+  - name: bot_replies
+    type: counter
+    label: "Replies"
+    description: "Replies sent to Telegram"
+    icon: "paper-airplane"
+
+  - name: bot_status
+    type: status
+    label: "Bot"
+    description: "Bridge bot status"
+    values:
+      - value: "polling"
+        color: "green"
+        label: "Polling"
+      - value: "starting"
+        color: "yellow"
+        label: "Starting"
+      - value: "error"
+        color: "red"
+        label: "Error"
