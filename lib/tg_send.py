@@ -151,6 +151,25 @@ def get_file_url(file_id: str) -> Optional[str]:
         return None
 
 
+def send_voice(chat_id: int, audio_bytes: bytes,
+               caption: Optional[str] = None,
+               filename: str = "trainer.mp3") -> Optional[dict]:
+    """Send a Telegram voice message from mp3 bytes."""
+    data = {"chat_id": str(chat_id)}
+    if caption:
+        data["caption"] = caption[:1024]
+    files = {"voice": (filename, audio_bytes, "audio/mpeg")}
+    try:
+        resp = requests.post(f"{TG_API}/sendVoice", data=data, files=files, timeout=30)
+        resp.raise_for_status()
+        result = resp.json().get("result")
+        log.info(f"[tg_send] sendVoice ok chat={chat_id} bytes={len(audio_bytes)}")
+        return result
+    except requests.RequestException as e:
+        log.error(f"[tg_send] sendVoice failed: {e}")
+        return None
+
+
 def get_me() -> dict:
     """Cache bot identity at startup."""
     resp = requests.get(f"{TG_API}/getMe", timeout=10)

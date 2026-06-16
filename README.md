@@ -11,6 +11,7 @@
 - Whitelist на `user_id` — closed-by-default, незнайомі тихо ignored.
 - Multimodal preprocessing:
   - **Voice** — ElevenLabs Scribe v2 (українська) → `[голосове 0:30]: {text}`. Денис може диктувати RPE/деталі сесії голосом.
+  - **Voice replies** — якщо Денис пише/диктує голосом або просить “озвуч/голосом/voice”, bridge генерує коротку відповідь через ElevenLabs TTS і надсилає її як Telegram voice. Довгі плани лишаються текстом.
   - **Photo/video** — Gemini 2.5 Flash (резерв на майбутнє — селфі прогресу, відео техніки)
   - **PDF/документи** — у V1 не приймаємо.
 - `/reset` — clear Trinity session for chat.

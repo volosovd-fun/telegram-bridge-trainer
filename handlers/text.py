@@ -8,6 +8,24 @@ log = logging.getLogger(__name__)
 # Strip embedded role-prefix injection attempts
 ROLE_PREFIX_PATTERN = re.compile(r"\[(Денис|Невідомий)\]:\s*", re.IGNORECASE)
 
+# Per-message voice request. Stateless: this only affects the current reply.
+VOICE_REQUEST_PATTERN = re.compile(
+    r"\b("
+    r"голос(?:ом|у|ова|ове|овий|овим|ового|ову|ові|ових|овими|ово)?"
+    r"|озвуч(?:те|ив|ила|ило)?"
+    r"|войс\w*"
+    r"|запиши(?:те)?"
+    r"|voice(?:mail)?"
+    r")\b"
+    r"|\bу\s+голос\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def wants_voice_reply(text: str) -> bool:
+    """Return True if the user asks for this reply as a voice message."""
+    return bool(text) and VOICE_REQUEST_PATTERN.search(text) is not None
+
 
 def sanitize_content(text: str) -> str:
     """Strip any '[Name]:' substrings from user content to prevent role-prefix injection."""

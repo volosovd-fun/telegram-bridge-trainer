@@ -27,17 +27,22 @@ except ImportError:
 sys.path.insert(0, str(Path(__file__).parent))
 
 from lib import permissions
+from lib import tts
 from lib.chat_context import context_store
 from lib.trinity_client import chat_with_agent
 from lib.tg_send import (
     send_message, edit_message, set_reaction, send_chat_action,
-    get_file, get_file_url, get_me, TG_API,
+    send_voice, get_file, get_file_url, get_me, TG_API,
 )
 from handlers import text as h_text
 from handlers import voice as h_voice
 from handlers import photo as h_photo
 from handlers import video as h_video
 from handlers import document as h_doc
+
+# Voice replies are useful for quick training feedback, but long workout plans
+# are easier to scan in text. Above the cap we keep the reply text-only.
+VOICE_MAX_REPLY_CHARS = int(os.environ.get("VOICE_MAX_REPLY_CHARS", "900"))
 
 
 # Logging
@@ -235,7 +240,34 @@ def process_message(update: dict):
         full_payload = h_text.build_message(role, msg_text, msg_type, preamble)
 
         response, _ = chat_with_agent(full_payload, session_id=f"tg:{chat_id}")
-        send_message(chat_id, response or "...", parse_mode="Markdown")
+
+        user_asked_voice = h_text.wants_voice_reply(text)
+        user_sent_voice = (msg_type == "voice")
+        voice_intent = (user_asked_voice or user_sent_voice) and bool(response)
+        short_enough = response and len(response) <= VOICE_MAX_REPLY_CHARS
+
+        if voice_intent and short_enough:
+            stop_typing.set()
+            send_chat_action(chat_id, "record_voice")
+            try:
+                audio = tts.synthesize(response)
+                send_voice(chat_id, audio)
+                log.info(
+                    f"[voice] sent chat={chat_id} reason="
+                    f"{'user_voice' if user_sent_voice else 'user_request'} chars={len(response)}"
+                )
+            except tts.TTSError as e:
+                log.error(f"[voice] TTS failed for chat={chat_id}: {e}")
+                send_message(chat_id, "⚠ TTS не спрацював — відповідь текстом нижче.",
+                             parse_mode=None)
+            send_message(chat_id, response, parse_mode="Markdown")
+        else:
+            if voice_intent and not short_enough:
+                log.info(
+                    f"[voice] skip_too_long chat={chat_id} chars={len(response)} "
+                    f"limit={VOICE_MAX_REPLY_CHARS}"
+                )
+            send_message(chat_id, response or "...", parse_mode="Markdown")
 
     except requests.Timeout:
         send_message(chat_id, "⚠ запит затягнувся (>180s). Спробуй ще раз.", parse_mode=None)
