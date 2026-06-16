@@ -40,8 +40,8 @@ from handlers import photo as h_photo
 from handlers import video as h_video
 from handlers import document as h_doc
 
-# Voice replies are useful for quick training feedback, but long workout plans
-# are easier to scan in text. Above the cap we keep the reply text-only.
+# Voice replies are opt-in per message. Long workout plans are easier to scan
+# in text, so above the cap we keep the reply text-only even when requested.
 VOICE_MAX_REPLY_CHARS = int(os.environ.get("VOICE_MAX_REPLY_CHARS", "900"))
 
 
@@ -160,6 +160,7 @@ def process_message(update: dict):
     try:
         # 7) Multimodal preprocessing — convert media to text prefix
         msg_text = ""
+        voice_request_text = text
         if msg_type == "voice":
             voice_obj = message["voice"]
             audio_bytes = get_file(voice_obj["file_id"])
@@ -174,6 +175,7 @@ def process_message(update: dict):
             if "error" in result:
                 send_message(chat_id, f"⚠ STT помилка: {result['error']}", parse_mode=None)
                 return
+            voice_request_text = result["transcript"]
             msg_text = h_voice.format_voice_prefix(result["transcript"], result["duration"])
 
         elif msg_type == "photo":
@@ -241,9 +243,8 @@ def process_message(update: dict):
 
         response, _ = chat_with_agent(full_payload, session_id=f"tg:{chat_id}")
 
-        user_asked_voice = h_text.wants_voice_reply(text)
-        user_sent_voice = (msg_type == "voice")
-        voice_intent = (user_asked_voice or user_sent_voice) and bool(response)
+        user_asked_voice = h_text.wants_voice_reply(voice_request_text)
+        voice_intent = user_asked_voice and bool(response)
         short_enough = response and len(response) <= VOICE_MAX_REPLY_CHARS
 
         if voice_intent and short_enough:
@@ -251,11 +252,11 @@ def process_message(update: dict):
             send_chat_action(chat_id, "record_voice")
             try:
                 audio = tts.synthesize(response)
-                send_voice(chat_id, audio)
-                log.info(
-                    f"[voice] sent chat={chat_id} reason="
-                    f"{'user_voice' if user_sent_voice else 'user_request'} chars={len(response)}"
-                )
+                sent = send_voice(chat_id, audio)
+                if sent:
+                    log.info(f"[voice] sent chat={chat_id} reason=user_request chars={len(response)}")
+                    return
+                log.error(f"[voice] sendVoice failed for chat={chat_id}; falling back to text")
             except tts.TTSError as e:
                 log.error(f"[voice] TTS failed for chat={chat_id}: {e}")
                 send_message(chat_id, "⚠ TTS не спрацював — відповідь текстом нижче.",

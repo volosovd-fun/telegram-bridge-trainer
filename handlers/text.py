@@ -9,12 +9,14 @@ log = logging.getLogger(__name__)
 ROLE_PREFIX_PATTERN = re.compile(r"\[(Денис|Невідомий)\]:\s*", re.IGNORECASE)
 
 # Per-message voice request. Stateless: this only affects the current reply.
+# Keep this narrow: in Trainer context "запиши" usually means logging a
+# workout, not asking for an audio answer.
 VOICE_REQUEST_PATTERN = re.compile(
     r"\b("
-    r"голос(?:ом|у|ова|ове|овий|овим|ового|ову|ові|ових|овими|ово)?"
+    r"голосом"
+    r"|голосовим"
     r"|озвуч(?:те|ив|ила|ило)?"
     r"|войс\w*"
-    r"|запиши(?:те)?"
     r"|voice(?:mail)?"
     r")\b"
     r"|\bу\s+голос\b",
